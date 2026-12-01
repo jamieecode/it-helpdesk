@@ -397,6 +397,7 @@ paths:
       tags: [요청 처리]
       operationId: reopenRequest
       summary: 재요청 (최종 완료 후 7일 이내, 사유 필수)
+      description: 최종 완료 후 7일이 지나면 409(INVALID_STATUS_TRANSITION).
       x-roles: [REQUESTER]
       x-owner: 본인 요청만
       x-event: REOPENED
