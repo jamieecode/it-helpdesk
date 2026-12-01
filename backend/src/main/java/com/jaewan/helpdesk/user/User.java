@@ -53,4 +53,9 @@ public class User extends BaseEntity {
 
     @Column(name = "enabled", nullable = false)
     private boolean enabled;
+
+    // 로그인 검증(auth.LoginUser)에서만 쓴다. 일반 getter는 일부러 막아 두었다.
+    public String getEncodedPassword() {
+        return password;
+    }
 }
