@@ -2,6 +2,8 @@
 package com.jaewan.helpdesk.request;
 
 import com.jaewan.helpdesk.common.BaseEntity;
+import com.jaewan.helpdesk.common.BusinessException;
+import com.jaewan.helpdesk.common.ErrorCode;
 import com.jaewan.helpdesk.user.Department;
 import com.jaewan.helpdesk.user.Role;
 import com.jaewan.helpdesk.user.User;
@@ -150,9 +152,7 @@ public class ServiceRequest extends BaseEntity {
         Objects.requireNonNull(assignee, "담당자는 필수입니다.");
 
         if (!assignee.isEnabled() || assignee.getRole() != Role.ASSIGNEE) {
-            throw new IllegalArgumentException(
-                "활성화된 담당자만 배정할 수 있습니다."
-            );
+            throw new BusinessException(ErrorCode.INVALID_ASSIGNEE);
         }
 
         this.assignee = assignee;
@@ -213,7 +213,8 @@ public class ServiceRequest extends BaseEntity {
         if (lastCompletedAt == null
             || now.isBefore(lastCompletedAt)
             || now.isAfter(lastCompletedAt.plusDays(7))) {
-            throw new IllegalStateException(
+            throw new BusinessException(
+                ErrorCode.INVALID_STATUS_TRANSITION,
                 "완료 후 7일 이내에만 재요청할 수 있습니다."
             );
         }
@@ -243,9 +244,9 @@ public class ServiceRequest extends BaseEntity {
             }
         }
 
-        throw new IllegalStateException(
-            "현재 상태에서는 해당 작업을 수행할 수 없습니다. 현재 상태: "
-                + this.status
+        throw new BusinessException(
+            ErrorCode.INVALID_STATUS_TRANSITION,
+            "현재 상태(" + this.status.getDisplayName() + ")에서는 할 수 없는 작업입니다."
         );
     }
 

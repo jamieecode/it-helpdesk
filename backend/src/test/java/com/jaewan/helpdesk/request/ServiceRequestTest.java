@@ -1,6 +1,8 @@
 
 package com.jaewan.helpdesk.request;
 
+import com.jaewan.helpdesk.common.BusinessException;
+import com.jaewan.helpdesk.common.ErrorCode;
 import com.jaewan.helpdesk.user.Department;
 import com.jaewan.helpdesk.user.Role;
 import com.jaewan.helpdesk.user.User;
@@ -59,10 +61,11 @@ class ServiceRequestTest {
         User assignee = createAssignee();
         request.assign(assignee);
 
-        assertThrows(
-            IllegalStateException.class,
+        BusinessException e = assertThrows(
+            BusinessException.class,
             () -> request.hold("보류 사유", LocalDateTime.now())
         );
+        assertEquals(ErrorCode.INVALID_STATUS_TRANSITION, e.getErrorCode());
 
         assertEquals(RequestStatus.ASSIGNED, request.getStatus());
     }
@@ -114,10 +117,11 @@ class ServiceRequestTest {
             .plusDays(7)
             .plusMinutes(1);
 
-        assertThrows(
-            IllegalStateException.class,
+        BusinessException e = assertThrows(
+            BusinessException.class,
             () -> request.reopen("추가 수정 필요", reopenAt)
         );
+        assertEquals(ErrorCode.INVALID_STATUS_TRANSITION, e.getErrorCode());
 
         assertEquals(RequestStatus.COMPLETED, request.getStatus());
     }
@@ -139,6 +143,23 @@ class ServiceRequestTest {
 
         assertEquals(RequestStatus.IN_PROGRESS, request.getStatus());
         assertEquals(secondAssignee, request.getAssignee());
+    }
+
+    @Test
+    @DisplayName("비활성 담당자를 배정하면 INVALID_ASSIGNEE 예외가 발생한다")
+    void assignDisabledAssignee() {
+        ServiceRequest request = createRequest();
+        User disabled = mock(User.class);
+        when(disabled.isEnabled()).thenReturn(false);
+        when(disabled.getRole()).thenReturn(Role.ASSIGNEE);
+
+        BusinessException e = assertThrows(
+            BusinessException.class,
+            () -> request.assign(disabled)
+        );
+
+        assertEquals(ErrorCode.INVALID_ASSIGNEE, e.getErrorCode());
+        assertEquals(RequestStatus.RECEIVED, request.getStatus());
     }
 
     private User createAssignee() {
