@@ -17,9 +17,14 @@ public class ClockConfig {
 
     public static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
 
+    /**
+     * 초 단위로 끊는 시계. 시각 컬럼이 DATETIME(소수 초 없음)이고 MySQL은 소수 초를 버리지 않고 "반올림"한다.
+     * 밀리초가 남은 시각을 저장하면 DB 값이 Java 값보다 최대 0.5초 늦어질 수 있다.
+     * 그러면 같은 초 안에 재개 → 완료할 때 "종료 시각 < 시작 시각"이 되거나, 완료 직후 재요청 기한 검사가 틀어진다.
+     */
     @Bean
     public Clock clock() {
-        return Clock.system(ZONE);
+        return Clock.tickSeconds(ZONE);
     }
 
     // JPA Auditing(created_at, updated_at)도 같은 Clock을 쓴다. 지정하지 않으면 JVM 기본 시간대로 찍힌다.
