@@ -22,6 +22,8 @@ import jakarta.persistence.Version;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -186,6 +188,34 @@ public class ServiceRequest extends BaseEntity {
     public boolean isOverdue(LocalDate today) {
         Objects.requireNonNull(today, "오늘 날짜는 필수입니다.");
         return status.isOpen() && dueDate.isBefore(today);
+    }
+
+    // ===== 수정 =====
+
+    /**
+     * 제목·내용·희망 완료일 수정 (유형은 바꿀 수 없다). 상태는 그대로.
+     * 바뀐 항목명을 돌려준다. 이력 content에 "제목, 내용"처럼 남기고, 비어 있으면 이력을 남기지 않는다.
+     */
+    public List<String> update(String title, String content, LocalDate dueDate) {
+        requireAllowed(canEdit());
+        requireText(title, "제목");
+        requireText(content, "내용");
+        Objects.requireNonNull(dueDate, "희망 완료일은 필수입니다.");
+
+        List<String> changed = new ArrayList<>();
+        if (!this.title.equals(title)) {
+            this.title = title;
+            changed.add("제목");
+        }
+        if (!this.content.equals(content)) {
+            this.content = content;
+            changed.add("내용");
+        }
+        if (!this.dueDate.equals(dueDate)) {
+            this.dueDate = dueDate;
+            changed.add("희망 완료일");
+        }
+        return List.copyOf(changed);
     }
 
     // ===== 상태 전이 =====

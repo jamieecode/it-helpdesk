@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -207,6 +208,30 @@ class ServiceRequestTest {
 
         request.approve();
         assertFalse(request.canEdit());
+    }
+
+    @Test
+    @DisplayName("수정하면 바뀐 항목명만 돌려준다")
+    void updateReturnsChangedFields() {
+        ServiceRequest request = createRequest();
+
+        assertEquals(
+            List.of("내용", "희망 완료일"),
+            request.update("테스트 요청", "바뀐 내용", LocalDate.of(2026, 11, 20)));
+        assertEquals(List.of(), request.update("테스트 요청", "바뀐 내용", LocalDate.of(2026, 11, 20)));
+    }
+
+    @Test
+    @DisplayName("배정된 뒤에는 수정할 수 없다")
+    void cannotUpdateAfterAssign() {
+        ServiceRequest request = createRequest();
+        request.assign(createAssignee());
+
+        BusinessException e = assertThrows(
+            BusinessException.class,
+            () -> request.update("새 제목", "새 내용", LocalDate.of(2026, 11, 20)));
+        assertEquals(ErrorCode.INVALID_STATUS_TRANSITION, e.getErrorCode());
+        assertEquals("테스트 요청", request.getTitle());
     }
 
     private User createAssignee() {

@@ -3,7 +3,7 @@ package com.jaewan.helpdesk.request;
 import com.jaewan.helpdesk.user.Role;
 import com.jaewan.helpdesk.user.User;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
@@ -62,38 +62,39 @@ public final class RequestAccess {
         return canViewContent() && request.isCommentOpen(now);
     }
 
-    // 기획서 '역할별 버튼' 기준. 관리자도 처리 시작·보류·재개·완료는 하지 않는다.
-    public List<RequestAction> availableActions(LocalDateTime now) {
-        List<RequestAction> actions = new ArrayList<>();
-        switch (role) {
-            case REQUESTER -> {
-                if (isOwnRequester()) {
-                    addIf(actions, RequestAction.EDIT, request.canEdit());
-                    addIf(actions, RequestAction.CANCEL, request.canCancel());
-                    addIf(actions, RequestAction.REOPEN, request.canReopen(now));
-                }
-            }
-            case ASSIGNEE -> {
-                if (isAssignedAssignee()) {
-                    addIf(actions, RequestAction.START, request.canStart());
-                    addIf(actions, RequestAction.HOLD, request.canHold());
-                    addIf(actions, RequestAction.RESUME, request.canResume());
-                    addIf(actions, RequestAction.COMPLETE, request.canComplete());
-                }
-            }
-            case ADMIN -> {
-                addIf(actions, RequestAction.APPROVE, request.canApprove());
-                addIf(actions, RequestAction.REJECT, request.canReject());
-                addIf(actions, RequestAction.ASSIGN, request.canAssign());
-                addIf(actions, RequestAction.REASSIGN, request.canReassign());
-            }
-        }
-        return List.copyOf(actions);
+    /**
+     * 이 동작을 할 "사람"인가 (상태는 보지 않는다). 아니면 403.
+     * 요청자 동작은 본인 요청의 요청자, 처리 동작은 배정된 담당자 본인, 승인·반려·배정은 관리자.
+     * 관리자도 처리 시작·보류·재개·완료는 하지 않는다 (처리 책임을 분명히 하려고).
+     */
+    public boolean isActor(RequestAction action) {
+        return switch (action) {
+            case EDIT, CANCEL, REOPEN -> isOwnRequester();
+            case START, HOLD, RESUME, COMPLETE -> isAssignedAssignee();
+            case APPROVE, REJECT, ASSIGN, REASSIGN -> role == Role.ADMIN;
+        };
     }
 
-    private static void addIf(List<RequestAction> actions, RequestAction action, boolean condition) {
-        if (condition) {
-            actions.add(action);
-        }
+    // 상세 화면 버튼 = 할 사람이고(isActor) 지금 상태에서 허용되는(ServiceRequest.can...) 동작
+    public List<RequestAction> availableActions(LocalDateTime now) {
+        return Arrays.stream(RequestAction.values())
+            .filter(action -> isActor(action) && isAllowedByStatus(action, now))
+            .toList();
+    }
+
+    private boolean isAllowedByStatus(RequestAction action, LocalDateTime now) {
+        return switch (action) {
+            case EDIT -> request.canEdit();
+            case CANCEL -> request.canCancel();
+            case REOPEN -> request.canReopen(now);
+            case APPROVE -> request.canApprove();
+            case REJECT -> request.canReject();
+            case ASSIGN -> request.canAssign();
+            case REASSIGN -> request.canReassign();
+            case START -> request.canStart();
+            case HOLD -> request.canHold();
+            case RESUME -> request.canResume();
+            case COMPLETE -> request.canComplete();
+        };
     }
 }

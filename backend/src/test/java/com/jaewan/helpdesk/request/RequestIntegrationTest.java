@@ -7,11 +7,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jaewan.helpdesk.ApiTestClient;
 import com.jaewan.helpdesk.TestcontainersConfiguration;
 import com.jaewan.helpdesk.common.ClockConfig;
 import com.jaewan.helpdesk.user.UserRepository;
 import com.jayway.jsonpath.JsonPath;
-import jakarta.servlet.http.Cookie;
 import java.time.LocalDate;
 import java.util.List;
 import org.hamcrest.Matchers;
@@ -35,7 +35,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Import(TestcontainersConfiguration.class)
 class RequestIntegrationTest {
 
-    private static final String PASSWORD = "test1234!";
     private static final long PROGRAM_CHANGE = 1L;
     private static final long DATA_EXTRACT = 4L;
 
@@ -83,7 +82,7 @@ class RequestIntegrationTest {
             .andExpect(jsonPath("$.commentAllowed").value(true))
             .andExpect(jsonPath("$.availableActions", Matchers.contains("EDIT", "CANCEL")));
 
-        List<RequestHistory> histories = historyRepository.findByRequestIdOrderByIdDesc(id);
+        List<RequestHistory> histories = historyRepository.findAllWithUsersByRequestId(id);
         assertThat(histories).hasSize(1);
         assertThat(histories.getFirst().getEventType()).isEqualTo(EventType.CREATED);
         assertThat(histories.getFirst().getFromStatus()).isNull();
@@ -234,16 +233,10 @@ class RequestIntegrationTest {
     }
 
     private MockHttpSession loginAs(String loginId) throws Exception {
-        return (MockHttpSession) mockMvc.perform(withCsrf(post("/api/auth/login")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"loginId\":\"" + loginId + "\",\"password\":\"" + PASSWORD + "\"}")))
-            .andExpect(status().isOk())
-            .andReturn().getRequest().getSession(false);
+        return new ApiTestClient(mockMvc).loginAs(loginId);
     }
 
-    // AuthIntegrationTest와 같은 방식: 브라우저처럼 XSRF-TOKEN 쿠키를 받아 쿠키와 헤더에 함께 싣는다.
     private MockHttpServletRequestBuilder withCsrf(MockHttpServletRequestBuilder builder) throws Exception {
-        Cookie xsrf = mockMvc.perform(get("/api/auth/csrf")).andReturn().getResponse().getCookie("XSRF-TOKEN");
-        return builder.cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue());
+        return new ApiTestClient(mockMvc).withCsrf(builder);
     }
 }

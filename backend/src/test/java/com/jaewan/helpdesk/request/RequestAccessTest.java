@@ -188,6 +188,33 @@ class RequestAccessTest {
         }
     }
 
+    @Nested
+    @DisplayName("할 사람인가 (isActor, 상태와 무관)")
+    class Actor {
+
+        @Test
+        @DisplayName("처리 동작은 배정된 담당자 본인만. 관리자도 대신하지 않는다")
+        void processingOnlyByAssignedAssignee() {
+            ServiceRequest request = newRequest(false);
+            request.assign(assignee(ASSIGNEE_ID));
+
+            assertThat(access(request, ASSIGNEE_ID, Role.ASSIGNEE).isActor(RequestAction.START)).isTrue();
+            assertThat(access(request, OTHER_ASSIGNEE_ID, Role.ASSIGNEE).isActor(RequestAction.START)).isFalse();
+            assertThat(access(request, ADMIN_ID, Role.ADMIN).isActor(RequestAction.COMPLETE)).isFalse();
+        }
+
+        @Test
+        @DisplayName("요청자 동작은 본인 요청만, 승인·배정은 관리자만")
+        void requesterAndAdminActions() {
+            ServiceRequest request = newRequest(false);
+
+            assertThat(access(request, REQUESTER_ID, Role.REQUESTER).isActor(RequestAction.CANCEL)).isTrue();
+            assertThat(access(request, OTHER_REQUESTER_ID, Role.REQUESTER).isActor(RequestAction.CANCEL)).isFalse();
+            assertThat(access(request, ADMIN_ID, Role.ADMIN).isActor(RequestAction.ASSIGN)).isTrue();
+            assertThat(access(request, ASSIGNEE_ID, Role.ASSIGNEE).isActor(RequestAction.ASSIGN)).isFalse();
+        }
+    }
+
     private static RequestAccess access(ServiceRequest request, Long userId, Role role) {
         return RequestAccess.of(request, userId, role);
     }
