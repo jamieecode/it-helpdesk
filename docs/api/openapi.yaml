@@ -116,6 +116,7 @@ paths:
       tags: [기준 정보]
       operationId: listAssignees
       summary: 배정 가능한 담당자 (enabled 담당자 + 처리 중 건수)
+      description: 처리 중 건수는 그 담당자가 맡고 있는 배정됨·처리 중·보류 요청 수입니다('나에게 배정됨' 탭과 같은 기준). 이름순.
       x-roles: [ADMIN]
       x-screens: [detail.assign.dropdown]
       responses:
@@ -692,7 +693,7 @@ components:
       properties:
         id: { type: integer, format: int64 }
         name: { type: string }
-        inProgressCount: { type: integer }
+        inProgressCount: { type: integer, description: 배정됨·처리 중·보류 건수 }
 
     CreateRequest:
       type: object
