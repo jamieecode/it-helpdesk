@@ -162,6 +162,53 @@ class ServiceRequestTest {
         assertEquals(RequestStatus.RECEIVED, request.getStatus());
     }
 
+    @Test
+    @DisplayName("지연: 희망 완료일이 오늘보다 이전인 미완료 요청만. 오늘이 희망 완료일이면 지연이 아니다")
+    void overdue() {
+        ServiceRequest request = createRequest(); // 희망 완료일 2026-11-11
+        LocalDate dueDate = request.getDueDate();
+
+        assertFalse(request.isOverdue(dueDate));
+        assertTrue(request.isOverdue(dueDate.plusDays(1)));
+    }
+
+    @Test
+    @DisplayName("완료·취소된 요청은 희망 완료일이 지나도 지연이 아니다")
+    void closedRequestIsNotOverdue() {
+        ServiceRequest completed = createCompletedRequest();
+        ServiceRequest canceled = createRequest();
+        canceled.cancel();
+
+        LocalDate later = completed.getDueDate().plusDays(30);
+        assertFalse(completed.isOverdue(later));
+        assertFalse(canceled.isOverdue(later));
+    }
+
+    @Test
+    @DisplayName("댓글은 완료 후 정확히 7일째까지 열려 있고, 반려되면 닫힌다")
+    void commentWindow() {
+        ServiceRequest completed = createCompletedRequest();
+        LocalDateTime completedAt = completed.getLastCompletedAt();
+
+        assertTrue(completed.isCommentOpen(completedAt.plusDays(7)));
+        assertFalse(completed.isCommentOpen(completedAt.plusDays(7).plusMinutes(1)));
+
+        ServiceRequest rejected = createRequest();
+        rejected.reject("범위 밖 요청");
+        assertFalse(rejected.isCommentOpen(LocalDateTime.now()));
+    }
+
+    @Test
+    @DisplayName("승인 필요 요청은 승인 대기에서만 수정할 수 있다")
+    void approvalRequiredEditableOnlyBeforeApproval() {
+        when(requestType.isApprovalRequired()).thenReturn(true);
+        ServiceRequest request = createRequest();
+        assertTrue(request.canEdit());
+
+        request.approve();
+        assertFalse(request.canEdit());
+    }
+
     private User createAssignee() {
         User assignee = mock(User.class);
 

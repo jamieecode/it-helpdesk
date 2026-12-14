@@ -76,6 +76,16 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    @DisplayName("서비스에서 던진 항목 오류도 @Valid 오류와 같은 400 형식(항목별 errors)으로 응답한다")
+    void invalidField() throws Exception {
+        mockMvc.perform(get("/test/invalid-field"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+            .andExpect(jsonPath("$.errors[0].field").value("dueDate"))
+            .andExpect(jsonPath("$.errors[0].reason").value("희망 완료일은 오늘 또는 그 이후 날짜여야 합니다."));
+    }
+
+    @Test
     @DisplayName("커밋 시점의 낙관적 락 실패는 409 VERSION_CONFLICT로 응답한다")
     void optimisticLock() throws Exception {
         mockMvc.perform(get("/test/optimistic-lock"))
@@ -118,6 +128,11 @@ class GlobalExceptionHandlerTest {
             throw new BusinessException(
                 ErrorCode.INVALID_STATUS_TRANSITION,
                 "현재 상태(완료)에서는 할 수 없는 작업입니다.");
+        }
+
+        @GetMapping("/test/invalid-field")
+        void invalidField() {
+            throw BusinessException.invalidField("dueDate", "희망 완료일은 오늘 또는 그 이후 날짜여야 합니다.");
         }
 
         @GetMapping("/test/optimistic-lock")

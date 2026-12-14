@@ -122,19 +122,84 @@ public class ServiceRequest extends BaseEntity {
         return request;
     }
 
+    // ===== 상태 조건 =====
+    // 상태만 보는 조건이다. "누가" 할 수 있는지는 RequestAccess가 본다.
+    // 전이 메서드와 상세 화면의 버튼 계산(RequestAccess.availableActions)이 같은 메서드를 써서 둘이 어긋나지 않는다.
+
+    // 승인 필요 요청은 승인 대기에서만, 나머지는 승인 대기·접수 대기에서만 수정 (테이블 설계 UPDATED)
+    public boolean canEdit() {
+        return approvalRequired
+            ? statusIn(RequestStatus.PENDING_APPROVAL)
+            : statusIn(RequestStatus.PENDING_APPROVAL, RequestStatus.RECEIVED);
+    }
+
+    public boolean canApprove() {
+        return statusIn(RequestStatus.PENDING_APPROVAL);
+    }
+
+    public boolean canReject() {
+        return statusIn(RequestStatus.PENDING_APPROVAL, RequestStatus.RECEIVED);
+    }
+
+    public boolean canAssign() {
+        return statusIn(RequestStatus.RECEIVED);
+    }
+
+    public boolean canReassign() {
+        return statusIn(RequestStatus.ASSIGNED, RequestStatus.IN_PROGRESS, RequestStatus.ON_HOLD);
+    }
+
+    public boolean canStart() {
+        return statusIn(RequestStatus.ASSIGNED);
+    }
+
+    public boolean canHold() {
+        return statusIn(RequestStatus.IN_PROGRESS);
+    }
+
+    public boolean canResume() {
+        return statusIn(RequestStatus.ON_HOLD);
+    }
+
+    public boolean canComplete() {
+        return statusIn(RequestStatus.IN_PROGRESS);
+    }
+
+    public boolean canReopen(LocalDateTime now) {
+        return statusIn(RequestStatus.COMPLETED) && isWithinReopenWindow(now);
+    }
+
+    public boolean canCancel() {
+        return statusIn(RequestStatus.PENDING_APPROVAL, RequestStatus.RECEIVED, RequestStatus.ASSIGNED);
+    }
+
+    // 댓글: 취소·반려 건과 최종 완료 7일이 지난 완료 건은 닫힘. 재요청 기한과 같은 기준을 쓴다.
+    public boolean isCommentOpen(LocalDateTime now) {
+        return switch (status) {
+            case CANCELED, REJECTED -> false;
+            case COMPLETED -> isWithinReopenWindow(now);
+            default -> true;
+        };
+    }
+
+    // 지연: 미완료인데 희망 완료일이 오늘보다 이전. 오늘이 희망 완료일이면 아직 지연이 아니다.
+    public boolean isOverdue(LocalDate today) {
+        Objects.requireNonNull(today, "오늘 날짜는 필수입니다.");
+        return status.isOpen() && dueDate.isBefore(today);
+    }
+
+    // ===== 상태 전이 =====
+
     // 승인 대기 -> 접수 대기
     public void approve() {
-        validateStatus(RequestStatus.PENDING_APPROVAL);
+        requireAllowed(canApprove());
 
         this.status = RequestStatus.RECEIVED;
     }
 
     // 승인 대기 / 접수 대기 -> 반려
     public void reject(String reason) {
-        validateStatus(
-            RequestStatus.PENDING_APPROVAL,
-            RequestStatus.RECEIVED
-        );
+        requireAllowed(canReject());
         requireText(reason, "반려 사유");
 
         this.status = RequestStatus.REJECTED;
@@ -142,12 +207,7 @@ public class ServiceRequest extends BaseEntity {
 
     // 최초 배정 또는 재배정
     public void assign(User assignee) {
-        validateStatus(
-            RequestStatus.RECEIVED,
-            RequestStatus.ASSIGNED,
-            RequestStatus.IN_PROGRESS,
-            RequestStatus.ON_HOLD
-        );
+        requireAllowed(canAssign() || canReassign());
 
         Objects.requireNonNull(assignee, "담당자는 필수입니다.");
 
@@ -165,7 +225,7 @@ public class ServiceRequest extends BaseEntity {
 
     // 배정됨 -> 처리 중
     public void start(LocalDateTime now) {
-        validateStatus(RequestStatus.ASSIGNED);
+        requireAllowed(canStart());
         Objects.requireNonNull(now, "시작 시각은 필수입니다.");
 
         this.status = RequestStatus.IN_PROGRESS;
@@ -174,7 +234,7 @@ public class ServiceRequest extends BaseEntity {
 
     // 처리 중 -> 보류
     public void hold(String reason, LocalDateTime now) {
-        validateStatus(RequestStatus.IN_PROGRESS);
+        requireAllowed(canHold());
         requireText(reason, "보류 사유");
 
         accumulateProcessingTime(now);
@@ -185,7 +245,7 @@ public class ServiceRequest extends BaseEntity {
 
     // 보류 -> 처리 중
     public void resume(LocalDateTime now) {
-        validateStatus(RequestStatus.ON_HOLD);
+        requireAllowed(canResume());
         Objects.requireNonNull(now, "재개 시각은 필수입니다.");
 
         this.status = RequestStatus.IN_PROGRESS;
@@ -194,7 +254,7 @@ public class ServiceRequest extends BaseEntity {
 
     // 처리 중 -> 완료
     public void complete(String result, LocalDateTime now) {
-        validateStatus(RequestStatus.IN_PROGRESS);
+        requireAllowed(canComplete());
         requireText(result, "처리 결과");
 
         accumulateProcessingTime(now);
@@ -206,13 +266,12 @@ public class ServiceRequest extends BaseEntity {
 
     // 완료 -> 처리 중 (완료 후 7일 이내)
     public void reopen(String reason, LocalDateTime now) {
-        validateStatus(RequestStatus.COMPLETED);
+        // 상태 오류와 기한 초과를 다른 메시지로 알려 주려고 canReopen()을 둘로 나눠 검사한다.
+        requireAllowed(statusIn(RequestStatus.COMPLETED));
         requireText(reason, "재요청 사유");
         Objects.requireNonNull(now, "재요청 시각은 필수입니다.");
 
-        if (lastCompletedAt == null
-            || now.isBefore(lastCompletedAt)
-            || now.isAfter(lastCompletedAt.plusDays(7))) {
+        if (!isWithinReopenWindow(now)) {
             throw new BusinessException(
                 ErrorCode.INVALID_STATUS_TRANSITION,
                 "완료 후 7일 이내에만 재요청할 수 있습니다."
@@ -227,27 +286,36 @@ public class ServiceRequest extends BaseEntity {
 
     // 승인 대기 / 접수 대기 / 배정됨 -> 취소
     public void cancel() {
-        validateStatus(
-            RequestStatus.PENDING_APPROVAL,
-            RequestStatus.RECEIVED,
-            RequestStatus.ASSIGNED
-        );
+        requireAllowed(canCancel());
 
         this.status = RequestStatus.CANCELED;
     }
 
-    // 허용된 상태인지 검증
-    private void validateStatus(RequestStatus... allowedStatuses) {
+    private boolean statusIn(RequestStatus... allowedStatuses) {
         for (RequestStatus allowedStatus : allowedStatuses) {
             if (this.status == allowedStatus) {
-                return;
+                return true;
             }
         }
+        return false;
+    }
 
-        throw new BusinessException(
-            ErrorCode.INVALID_STATUS_TRANSITION,
-            "현재 상태(" + this.status.getDisplayName() + ")에서는 할 수 없는 작업입니다."
-        );
+    // 최종 완료 시각부터 정확히 7일째까지 포함
+    private boolean isWithinReopenWindow(LocalDateTime now) {
+        Objects.requireNonNull(now, "현재 시각은 필수입니다.");
+        return lastCompletedAt != null
+            && !now.isBefore(lastCompletedAt)
+            && !now.isAfter(lastCompletedAt.plusDays(7));
+    }
+
+    // 허용되지 않은 상태면 409 INVALID_STATUS_TRANSITION
+    private void requireAllowed(boolean allowed) {
+        if (!allowed) {
+            throw new BusinessException(
+                ErrorCode.INVALID_STATUS_TRANSITION,
+                "현재 상태(" + this.status.getDisplayName() + ")에서는 할 수 없는 작업입니다."
+            );
+        }
     }
 
     // 필수 문자열 검증

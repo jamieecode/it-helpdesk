@@ -21,7 +21,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ErrorResponse> handleBusiness(BusinessException e) {
-        return toResponse(e.getErrorCode(), ErrorResponse.of(e.getErrorCode(), e.getMessage()));
+        ErrorCode errorCode = e.getErrorCode();
+        return toResponse(errorCode, new ErrorResponse(errorCode.name(), e.getMessage(), e.getErrors()));
     }
 
     // @Valid 요청 본문의 항목별 오류
