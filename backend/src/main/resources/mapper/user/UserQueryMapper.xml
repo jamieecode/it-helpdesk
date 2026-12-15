@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.jaewan.helpdesk.user.query.UserQueryMapper">
+
+    <!--
+        배정 드롭다운: 활성 담당자 + 맡고 있는 요청 수(배정됨·처리 중·보류).
+        상태 조건을 WHERE가 아니라 ON에 둔다. WHERE에 두면 맡은 요청이 0건인 담당자가 LEFT JOIN 결과에서 빠진다.
+        COUNT(*)가 아니라 COUNT(r.id)라서 요청이 없는 담당자는 1이 아니라 0이 된다.
+    -->
+    <select id="findAssigneeOptions" resultType="com.jaewan.helpdesk.user.query.AssigneeOptionResponse">
+        SELECT u.id,
+               u.name,
+               COUNT(r.id) AS in_progress_count
+          FROM users u
+          LEFT JOIN service_request r
+            ON r.assignee_id = u.id
+           AND r.status IN
+               <foreach collection="workStatuses" item="s" open="(" separator="," close=")">#{s}</foreach>
+         WHERE u.role = #{role}
+           AND u.enabled = TRUE
+         GROUP BY u.id, u.name
+         ORDER BY u.name, u.id
+    </select>
+</mapper>

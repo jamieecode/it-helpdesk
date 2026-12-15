@@ -2,6 +2,11 @@ package com.jaewan.helpdesk.request;
 
 import com.jaewan.helpdesk.auth.LoginUser;
 import com.jaewan.helpdesk.common.IdResponse;
+import com.jaewan.helpdesk.common.PageResponse;
+import com.jaewan.helpdesk.request.query.RequestQueryService;
+import com.jaewan.helpdesk.request.query.RequestSearchCondition;
+import com.jaewan.helpdesk.request.query.RequestSummaryResponse;
+import com.jaewan.helpdesk.request.query.TabCountsResponse;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
@@ -10,6 +15,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -25,6 +31,22 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 public class RequestController {
 
     private final RequestService requestService;
+    private final RequestQueryService requestQueryService;
+
+    // 탭별 역할 확인(MY는 요청자만 등)은 서비스에서 한다. 탭이 파라미터라서 @PreAuthorize로는 표현하기 어렵다.
+    @GetMapping
+    public PageResponse<RequestSummaryResponse> list(
+        @Valid @ModelAttribute RequestSearchCondition condition,
+        @AuthenticationPrincipal LoginUser loginUser
+    ) {
+        return requestQueryService.search(condition, loginUser);
+    }
+
+    @GetMapping("/tab-counts")
+    @PreAuthorize("hasRole('ADMIN')")
+    public TabCountsResponse tabCounts() {
+        return requestQueryService.countWaitingTabs();
+    }
 
     @PostMapping
     @PreAuthorize("hasRole('REQUESTER')")

@@ -25,11 +25,14 @@ public class GlobalExceptionHandler {
         return toResponse(errorCode, new ErrorResponse(errorCode.name(), e.getMessage(), e.getErrors()));
     }
 
-    // @Valid 요청 본문의 항목별 오류
+    // @Valid 요청 본문(@RequestBody)과 쿼리 파라미터 묶음(@ModelAttribute)의 항목별 오류
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleInvalidBody(MethodArgumentNotValidException e) {
         List<ErrorResponse.FieldError> errors = e.getBindingResult().getFieldErrors().stream()
-            .map(error -> new ErrorResponse.FieldError(error.getField(), error.getDefaultMessage()))
+            // 쿼리 파라미터 형식 오류(없는 enum 값, 숫자 자리에 문자)는 기본 메시지에 Java 타입 이름이 들어 있어 바꾼다.
+            .map(error -> new ErrorResponse.FieldError(
+                error.getField(),
+                error.isBindingFailure() ? "형식이 올바르지 않습니다." : error.getDefaultMessage()))
             .toList();
         return toResponse(ErrorCode.VALIDATION_FAILED, ErrorResponse.of(ErrorCode.VALIDATION_FAILED, errors));
     }
